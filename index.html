@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>路巡貓｜斑馬線道路危險度評估系統</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web/dist/ort.min.js"></script>
+<style>
+  :root{
+    --paper:#f6f1e6;
+    --paper-2:#efe7d7;
+    --card:#fbf8f1;
+    --ink:#2b2a26;
+    --ink-soft:#5c5a52;
+    --forest:#2f5240;
+    --forest-2:#4a6f58;
+    --sunset:#d9784a;
+    --sunset-soft:#f5dcc8;
+    --line:#d8cdb9;
+    --radius:14px;
+    --serif:"Noto Serif TC","Source Han Serif TC","Songti TC","PMingLiU","MingLiU",serif;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;font-family:var(--serif);color:var(--ink);line-height:1.85;
+    background:
+      radial-gradient(circle at 12% 8%, rgba(217,120,74,.07), transparent 40%),
+      radial-gradient(circle at 90% 30%, rgba(47,82,64,.06), transparent 45%),
+      var(--paper);
+    letter-spacing:.02em;
+  }
+  a{color:var(--forest)}
+  .container{max-width:1100px;margin:0 auto;padding:0 22px}
+  .sprite{position:absolute;width:0;height:0;overflow:hidden}
+
+  /* 導覽列 */
+  .nav{position:sticky;top:0;z-index:20;background:rgba(246,241,230,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+  .nav .container{display:flex;align-items:center;justify-content:space-between;height:62px;gap:12px}
+  .brand{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--forest);text-decoration:none;font-size:1.05rem}
+  .brand svg{width:34px;height:34px}
+  .nav-links{display:flex;gap:20px;list-style:none;margin:0;padding:0;font-size:.92rem}
+  .nav-links a{text-decoration:none;color:var(--ink-soft);padding:4px 0;border-bottom:1px solid transparent;transition:color .2s,border-color .2s}
+  .nav-links a:hover{color:var(--forest);border-color:var(--sunset)}
+  .btn{display:inline-block;font-family:var(--serif);font-size:.95rem;padding:9px 20px;border-radius:999px;border:1px solid var(--forest);background:var(--forest);color:#fff;text-decoration:none;cursor:pointer;transition:transform .2s,box-shadow .2s,background .2s}
+  .btn:hover{transform:translateY(-2px);box-shadow:0 6px 16px rgba(47,82,64,.22)}
+  .btn.ghost{background:transparent;color:var(--forest)}
+  .btn.small{padding:5px 14px;font-size:.85rem}
+  @media (max-width:820px){.nav-links{display:none}}
+
+  /* 首頁大標 */
+  .hero{padding:72px 0 56px}
+  .hero .container{display:grid;grid-template-columns:1.25fr .75fr;gap:40px;align-items:center}
+  .eyebrow{display:inline-block;font-size:.82rem;color:var(--sunset);letter-spacing:.22em;border-bottom:1px solid var(--sunset);padding-bottom:2px;margin-bottom:18px}
+  .hero h1{font-size:clamp(1.9rem,4.6vw,3rem);line-height:1.35;margin:0 0 18px;color:var(--forest);font-weight:700}
+  .hero h1 small{display:block;font-size:.45em;color:var(--ink-soft);font-weight:500;margin-top:8px;letter-spacing:.12em}
+  .hero p.lead{font-size:1.05rem;color:var(--ink-soft);max-width:34em;margin:0 0 28px}
+  .hero-actions{display:flex;gap:12px;flex-wrap:wrap}
+  .mascot{position:relative;text-align:center}
+  .mascot svg{width:100%;max-width:260px;height:auto}
+  .bubble{position:relative;display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px 16px;font-size:.9rem;color:var(--forest);margin-bottom:8px}
+  .bubble::after{content:"";position:absolute;left:50%;bottom:-7px;width:12px;height:12px;background:var(--card);border-right:1px solid var(--line);border-bottom:1px solid var(--line);transform:translateX(-50%) rotate(45deg)}
+  @media (max-width:760px){.hero .container{grid-template-columns:1fr}.mascot{order:-1}.mascot svg{max-width:180px}}
+
+  /* 區塊 */
+  section.block{padding:64px 0;border-top:1px solid var(--line)}
+  .sec-head{margin-bottom:30px}
+  .sec-no{font-size:.8rem;letter-spacing:.25em;color:var(--sunset)}
+  .sec-head h2{margin:6px 0 8px;font-size:clamp(1.45rem,3vw,1.95rem);color:var(--forest);font-weight:700}
+  .sec-head p{margin:0;color:var(--ink-soft);max-width:44em}
+  .grid{display:grid;gap:18px}
+  .g4{grid-template-columns:repeat(4,1fr)}
+  .g3{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:960px){.g4{grid-template-columns:repeat(2,1fr)}}
+  @media (max-width:640px){.g4,.g3{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:22px;transition:transform .25s,box-shadow .25s}
+  .card:hover{transform:translateY(-3px);box-shadow:0 10px 24px rgba(43,42,38,.08)}
+  .card h3{margin:10px 0 6px;font-size:1.08rem;color:var(--forest)}
+  .card p{margin:0;font-size:.93rem;color:var(--ink-soft)}
+  .icon{width:42px;height:42px;border-radius:50%;background:var(--sunset-soft);display:grid;place-items:center}
+  .icon svg{width:22px;height:22px;stroke:var(--forest);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+  .legend{display:flex;flex-wrap:wrap;gap:16px 26px;align-items:center;margin-top:22px;padding:14px 18px;background:var(--paper-2);border-radius:10px;font-size:.9rem}
+  .legend .sw{display:inline-block;width:26px;height:16px;border:3px solid #00FF00;vertical-align:-3px;margin-right:6px;background:transparent}
+  .legend .tag{display:inline-block;background:#00FF00;color:#000;font-family:sans-serif;font-weight:700;font-size:.78rem;padding:1px 6px;margin-right:6px}
+
+  /* 表格 */
+  .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--card)}
+  table.plain{width:100%;border-collapse:collapse;font-size:.92rem;min-width:560px}
+  table.plain th,table.plain td{padding:12px 14px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+  table.plain thead th{background:var(--forest);color:#fff;font-weight:600}
+  table.plain tbody tr:last-child td{border-bottom:none}
+  table.plain tbody tr:nth-child(even){background:rgba(239,231,215,.5)}
+  .note{font-size:.85rem;color:var(--ink-soft);margin-top:12px}
+  .levels{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}
+  .badge{display:inline-block;color:#fff;padding:3px 14px;border-radius:999px;font-weight:700;font-size:.9rem;letter-spacing:.06em}
+
+  /* 未支援 */
+  .unsupported{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+  .unsupported li{background:var(--card);border:1px dashed var(--line);border-radius:10px;padding:12px 14px;font-size:.93rem;color:var(--ink-soft)}
+  .unsupported li::before{content:"✕";color:var(--sunset);font-weight:700;margin-right:8px}
+
+  /* 步驟 */
+  .steps{counter-reset:s;display:grid;grid-template-columns:repeat(4,1fr);gap:16px;list-style:none;padding:0;margin:0}
+  .steps li{counter-increment:s;position:relative;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px 18px 18px}
+  .steps li::before{content:counter(s,decimal-leading-zero);display:block;font-size:1.6rem;color:var(--sunset);font-weight:700;line-height:1}
+  .steps h3{margin:8px 0 4px;font-size:1rem;color:var(--forest)}
+  .steps p{margin:0;font-size:.88rem;color:var(--ink-soft)}
+  @media (max-width:860px){.steps{grid-template-columns:1fr 1fr}}
+  @media (max-width:520px){.steps{grid-template-columns:1fr}}
+  code{background:var(--paper-2);padding:1px 6px;border-radius:4px;font-size:.88em}
+
+  /* 測試區 */
+  .lab{display:grid;grid-template-columns:340px 1fr;gap:24px;align-items:start}
+  @media (max-width:900px){.lab{grid-template-columns:1fr}}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:20px}
+  .panel h3{margin:0 0 10px;font-size:1.02rem;color:var(--forest)}
+  .tip{display:flex;gap:12px;align-items:flex-start;font-size:.9rem;color:var(--ink-soft)}
+  .tip svg{flex:0 0 70px;width:70px;height:70px}
+  .upload input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+  .upload label{display:block;text-align:center;padding:18px;border:1.5px dashed var(--forest-2);border-radius:12px;cursor:pointer;color:var(--forest);font-weight:600;transition:background .2s}
+  .upload label:hover{background:rgba(74,111,88,.08)}
+  .upload input:disabled + label{opacity:.45;cursor:not-allowed;background:transparent}
+  .upload input:focus-visible + label{outline:2px solid var(--sunset);outline-offset:2px}
+  #status{margin-top:12px;padding:10px 12px;border-radius:8px;font-size:.9rem;background:var(--paper-2);border-left:4px solid var(--ink-soft)}
+  #status[data-state=loading]{border-color:var(--sunset)}
+  #status[data-state=ready]{border-color:var(--forest)}
+  #status[data-state=error]{border-color:#c62828;color:#8e1d1d;background:#fbe9e7}
+  .stage{position:relative;background:#e9e2d3;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-height:220px;display:grid;place-items:center}
+  #outputCanvas{display:block;max-width:100%;height:auto}
+  .stage .placeholder{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--ink-soft);font-size:.92rem;padding:20px}
+  .stage .placeholder svg{width:90px;height:90px;display:block;margin:0 auto 6px}
+  .stage.has-image .placeholder{display:none}
+
+  /* 滑桿 */
+  .slider{margin:14px 0}
+  .slider .top{display:flex;justify-content:space-between;font-size:.88rem;gap:8px}
+  .slider .vals{color:var(--ink-soft);font-size:.8rem;white-space:nowrap}
+  .slider .vals b{color:var(--sunset)}
+  .slider input[type=range]{width:100%;accent-color:var(--forest)}
+
+  /* 報告 */
+  #report{margin-top:22px;background:#fffdf8;border:1px solid var(--line);border-top:5px solid var(--forest);border-radius:var(--radius);padding:24px}
+  #report[hidden]{display:none}
+  #report h3{margin:0 0 16px;font-size:1.25rem;color:var(--forest);text-align:center;letter-spacing:.12em}
+  .r-row{display:grid;grid-template-columns:110px 1fr;gap:12px;padding:12px 0;border-bottom:1px dotted var(--line)}
+  .r-row:last-of-type{border-bottom:none}
+  .r-label{font-weight:700;color:var(--forest);font-size:.95rem}
+  @media (max-width:560px){.r-row{grid-template-columns:1fr;gap:4px}}
+  .score-text{margin-left:10px;font-weight:700}
+  table.detail{width:100%;border-collapse:collapse;font-size:.9rem;background:#fff}
+  table.detail th,table.detail td{border:1px solid var(--line);padding:8px 10px;text-align:left;color:var(--ink)}
+  table.detail th{background:var(--paper-2);color:var(--forest)}
+  table.detail td.pt{white-space:nowrap;font-weight:700}
+  table.detail td.hit{color:#b4501c}
+  #reportAdvice{margin:0;padding-left:1.2em}
+  #reportAdvice li{margin:4px 0;font-size:.92rem}
+  .r-foot{margin-top:16px;padding-top:12px;border-top:1px solid var(--line);font-size:.8rem;color:var(--ink-soft)}
+  #thresholdNote{font-size:.8rem;color:var(--sunset);margin:6px 0 0}
+
+  /* 歷史紀錄 */
+  .history{margin-top:28px}
+  .history-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .history-list{list-style:none;padding:0;margin:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:14px}
+  .history-list li{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.85rem;transition:transform .2s}
+  .history-list li:hover{transform:translateY(-2px)}
+  .history-list img{display:block;width:100%;height:auto;background:#ddd}
+  .history-list .meta{padding:10px 12px}
+  .history-list .fname{color:var(--ink-soft);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .empty{color:var(--ink-soft);font-size:.9rem}
+
+  footer{border-top:1px solid var(--line);padding:36px 0 46px;font-size:.85rem;color:var(--ink-soft);text-align:center}
+  footer svg{width:40px;height:40px}
+
+  /* 動態：淡入 */
+  .js .reveal{opacity:0;transform:translateY(14px);transition:opacity .7s ease,transform .7s ease}
+  .js .reveal.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .js .reveal{opacity:1;transform:none;transition:none}
+    .card,.btn,.history-list li{transition:none}
+  }
+</style>
+</head>
+<body>
+
+<!-- 吉祥物：巡巡（手繪風貓咪） -->
+<svg class="sprite" aria-hidden="true">
+  <symbol id="cat" viewBox="0 0 200 200">
+    <g stroke="#2f5240" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M146 168 C182 164 190 132 168 118" fill="none"/>
+      <path d="M58 182 C50 140 66 118 100 117 C134 118 150 140 142 182 Z" fill="#fbf8f1"/>
+      <path d="M64 66 L58 24 L92 48 Z" fill="#fbf8f1"/>
+      <path d="M136 66 L142 24 L108 48 Z" fill="#fbf8f1"/>
+      <path d="M68 52 L65 36 L80 47" fill="#f5dcc8" stroke-width="2"/>
+      <path d="M132 52 L135 36 L120 47" fill="#f5dcc8" stroke-width="2"/>
+      <path d="M54 92 C50 60 68 44 100 44 C132 44 150 60 146 92 C142 116 122 128 100 128 C78 128 58 116 54 92 Z" fill="#fbf8f1"/>
+      <!-- 斑馬線圍巾 -->
+      <path d="M66 122 Q100 138 134 122 L136 134 Q100 150 64 134 Z" fill="#fbf8f1"/>
+      <path d="M76 128 L75 140 M88 131 L87 143 M100 132 L100 144 M112 131 L113 143 M124 128 L125 140" stroke="#2f5240" stroke-width="4"/>
+      <path d="M82 84 q4 -6 8 0" fill="none"/>
+      <path d="M110 84 q4 -6 8 0" fill="none"/>
+      <path d="M96 96 L104 96 L100 101 Z" fill="#d9784a" stroke-width="2"/>
+      <path d="M100 101 q-5 8 -11 3 M100 101 q5 8 11 3" fill="none" stroke-width="2.4"/>
+      <path d="M48 92 L72 96 M48 102 L71 101 M152 92 L128 96 M152 102 L129 101" stroke-width="2"/>
+      <path d="M80 182 q0 -10 10 -10 q10 0 10 10 M100 182 q0 -10 10 -10 q10 0 10 10" fill="#fbf8f1" stroke-width="2.6"/>
+    </g>
+    <ellipse cx="74" cy="104" rx="7" ry="4" fill="#f0b48f" opacity=".7"/>
+    <ellipse cx="126" cy="104" rx="7" ry="4" fill="#f0b48f" opacity=".7"/>
+  </symbol>
+</svg>
+
+<nav class="nav">
+  <div class="container">
+    <a class="brand" href="#top"><svg aria-hidden="true"><use href="#cat"/></svg>路巡貓・斑馬線巡檢</a>
+    <ul class="nav-links">
+      <li><a href="#ability">核心能力</a></li>
+      <li><a href="#criteria">評估標準</a></li>
+      <li><a href="#scenes">辨識場景</a></li>
+      <li><a href="#arch">教學架構</a></li>
+      <li><a href="#tech">技術特色</a></li>
+    </ul>
+    <a class="btn small" href="#lab">開始測試</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="container">
+    <div class="reveal">
+      <span class="eyebrow">市政道路巡檢・AI 輔助</span>
+      <h1>斑馬線道路危險度評估系統<small>STATIC ROAD HARDWARE ASSESSMENT</small></h1>
+      <p class="lead">上傳一張行車記錄器視角的街景照片，系統於瀏覽器內以 YOLO 模型偵測斑馬線，再對標線狀態與駕駛視角空間關係進行量化評分，產出一份初步的道路危險度評估報告。</p>
+      <div class="hero-actions">
